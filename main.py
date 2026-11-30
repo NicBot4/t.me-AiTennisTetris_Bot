@@ -1,43 +1,56 @@
 import os
-import logging
+from flask import Flask, request
 from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
+from telegram.ext import ApplicationBuilder, CommandHandler
 
-logging.basicConfig(level=logging.INFO)
+TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
+WEBHOOK_URL = os.environ["RENDER_EXTERNAL_URL"]
 
-TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+app = Flask(__name__)
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+bot = ApplicationBuilder().token(TOKEN).updater(None).build()
+
+async def start(update, context):
 await update.message.reply_text(
-"🏓 Table Tennis Analytics Bot is online!\n\n"
+"🏓 Welcome to Table Tennis Analytics Bot!\n\n"
 "Commands:\n"
 "/start - Start bot\n"
 "/status - Check bot status\n"
 "/help - Show commands"
 )
 
-async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def status(update, context):
+await update.message.reply_text("🏓 Your bot is online!")
+
+async def help_command(update, context):
 await update.message.reply_text(
-"🏓 Bot is running and ready to monitor table tennis matches."
+"Table Tennis Analytics Bot is ready."
 )
 
-async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-await update.message.reply_text(
-"I monitor table tennis analytics and send alerts when configured."
-)
+bot.add_handler(CommandHandler("start", start))
+bot.add_handler(CommandHandler("status", status))
+bot.add_handler(CommandHandler("help", help_command))
 
-def main():
-if not TOKEN:
-raise ValueError("Missing TELEGRAM_BOT_TOKEN environment variable")
+@app.route("/", methods=["GET"])
+def home():
+return "Table Tennis Bot is running!"
 
-app = ApplicationBuilder().token(TOKEN).build()
-
-app.add_handler(CommandHandler("start", start))
-app.add_handler(CommandHandler("status", status))
-app.add_handler(CommandHandler("help", help_command))
-
-print("Table Tennis Bot is running!")
-app.run_polling()
+@app.route("/webhook", methods=["POST"])
+def webhook():
+import asyncio
+update = Update.de_json(request.get_json(), bot.bot)
+asyncio.run(bot.process_update(update))
+return "OK"
 
 if __name__ == "__main__":
-main()
+import asyncio
+import threading
+from flask import Flask
+
+async def initialize():
+await bot.initialize()
+await bot.bot.set_webhook(WEBHOOK_URL + "/webhook")
+
+asyncio.run(initialize())
+
+app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
