@@ -8,7 +8,7 @@ BASE_URL = f"https://api.telegram.org/bot{TOKEN}"
 app = Flask(__name__)
 
 def send_message(chat_id, message):
-requests.post(
+    requests.post(
 f"{BASE_URL}/sendMessage",
 json={
 "chat_id": chat_id,
