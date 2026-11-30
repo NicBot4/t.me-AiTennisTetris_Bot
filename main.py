@@ -1,56 +1,69 @@
 import os
-from flask import Flask, request
-from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler
+import requests
+from flask import Flask, request, jsonify
 
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
-WEBHOOK_URL = os.environ["RENDER_EXTERNAL_URL"]
+BASE_URL = f"https://api.telegram.org/bot{TOKEN}"
 
 app = Flask(__name__)
 
-bot = ApplicationBuilder().token(TOKEN).updater(None).build()
+def send_message(chat_id, message):
+requests.post(
+f"{BASE_URL}/sendMessage",
+json={
+"chat_id": chat_id,
+"text": message
+},
+timeout=15
+)
 
-async def start(update, context):
-await update.message.reply_text(
-"🏓 Welcome to Table Tennis Analytics Bot!\n\n"
-"Commands:\n"
+@app.route("/", methods=["GET"])
+def home():
+return "Table Tennis Bot is online!"
+
+@app.route("/webhook", methods=["POST"])
+def webhook():
+data = request.get_json(silent=True) or {}
+message = data.get("message", {})
+
+chat = message.get("chat", {})
+chat_id = chat.get("id")
+text = message.get("text", "").strip().lower()
+
+if not chat_id:
+return jsonify({"ok": True})
+
+if text == "/start":
+send_message(
+chat_id,
+"🏓 Welcome to Table Tennis Analytics!\n\n"
+"Available commands:\n"
 "/start - Start bot\n"
 "/status - Check bot status\n"
 "/help - Show commands"
 )
 
-async def status(update, context):
-await update.message.reply_text("🏓 Your bot is online!")
+elif text == "/status":
+send_message(chat_id, "🏓 Your Table Tennis Bot is online!")
 
-async def help_command(update, context):
-await update.message.reply_text(
-"Table Tennis Analytics Bot is ready."
+elif text == "/help":
+send_message(
+chat_id,
+"I provide table tennis information and statistics."
 )
 
-bot.add_handler(CommandHandler("start", start))
-bot.add_handler(CommandHandler("status", status))
-bot.add_handler(CommandHandler("help", help_command))
+return jsonify({"ok": True})
 
-@app.route("/", methods=["GET"])
-def home():
-return "Table Tennis Bot is running!"
 
-@app.route("/webhook", methods=["POST"])
-def webhook():
-import asyncio
-update = Update.de_json(request.get_json(), bot.bot)
-asyncio.run(bot.process_update(update))
-return "OK"
+def setup_webhook():
+url = os.environ.get("RENDER_EXTERNAL_URL")
 
-if __name__ == "__main__":
-import asyncio
-import threading
-from flask import Flask
+if url:
+requests.post(
+f"{BASE_URL}/setWebhook",
+json={"url": f"{url}/webhook"},
+timeout=15
+)
 
-async def initialize():
-await bot.initialize()
-await bot.bot.set_webhook(WEBHOOK_URL + "/webhook")
 
-asyncio.run(initialize())
-
-app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+setup_webhook()
